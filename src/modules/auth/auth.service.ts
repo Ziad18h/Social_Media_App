@@ -1,0 +1,146 @@
+import { NextFunction, Request, Response } from "express";
+import UserModel, { IUser } from "../../DB/models/user.model";
+import { HydratedDocument, Model } from "mongoose";
+import BaseReposetories from "../../DB/Reposetories/user.reposetories";
+import UserReposetories from "../../DB/Reposetories/user.reposetories";
+import { encrypt } from "../../common/utilties/security/encrypt.security";
+import { Compare, hash } from "../../common/utilties/security/hash";
+import { accessTokenSecret_ADMIN, accessTokenSecret_USER, PREFIX_USER, REFRESH_TOKEN_SECRET_ADMIN, REFRESH_TOKEN_SECRET_USER, salt_rounds } from "../../config/config";
+import { AppEror } from "../../common/utilties/global-error-handler";
+import { generateOtp, sendEmail } from "../../common/email/email.service";
+import { buildOtpEmail } from "../../common/email/email.template";
+import { EmailEvent } from "../../common/enum/email.enum";
+import { emailEventEmitter } from "../../common/email/email.events";
+import { compare } from "bcrypt";
+import { SuccessResponse } from "../../common/utilties/response.success";
+import { ProviderEnum, RoleEnum } from "../../common/enum/user.enum";
+import { randomUUID } from "node:crypto";
+import TokenService from "../../common/Services/token.service";
+import RedisService from "../../common/Services/redis.service";
+import { IConfirmEmailType, ISignInType, ISignUpType } from "./auth.dto";
+
+class userService {
+
+    private readonly _userModel = new UserReposetories();
+    private readonly _tokenService =  TokenService;
+    private readonly _redisService =  RedisService;
+
+    constructor() {
+    }
+
+
+signup = async (req:Request, res:Response, next:NextFunction) => {
+
+   const { userName, email, password,age,phone,gender,address }:ISignUpType = req.body
+
+    if(await this._userModel.findOne({filter:{email}})) {
+     throw new AppEror("This Email Already Exists",409)
+    }
+     const otp = await generateOtp()
+
+   emailEventEmitter.emit(EmailEvent.CONFIRM_EMAIL, async ()=> {
+         await sendEmail({
+  to: email,
+  subject: "Confirm Your Email",
+  html: buildOtpEmail({
+    title: "Confirm Your Email",
+    userName,
+    description: "Use the verification code below to confirm your account.",
+    otp,
+    expiresInMinutes: 10,
+  }),
+});
+       
+await this._redisService.setValue({key: this._redisService.otp_key({email,subject:EmailEvent.CONFIRM_EMAIL}), value: hash({plaintext: `${otp}`, salt_rounds}), ttl:600})
+    await this._redisService.setValue({key: this._redisService.max_otp_key(email),value:"1",ttl:600})
+
+
+   })
+ const user: HydratedDocument<IUser> = await this._userModel.create({
+     userName,
+      email,
+    password:hash({plaintext:password,salt_rounds}),
+       age,
+       phone: phone?encrypt(phone):null,
+       gender,
+       address
+     } as Partial<IUser>)
+
+ SuccessResponse({ res, message: "Signup Successful", data: user });
+};
+
+confirmEmail = async (req:Request, res:Response, next:NextFunction) => {
+    const { code, email }:IConfirmEmailType = req.body
+
+    const otpValue = await this._redisService.get(this._redisService.otp_key({email}))
+    if(!otpValue) {
+        throw new AppEror("OTP Expired",400)
+    }
+    if(!Compare({plaintext:code, ciphertext:otpValue})) {
+        throw new AppEror("Invalid OTP",400)
+    }
+    const user = await this._userModel.findOneAndUpdate({
+      filter:{email,confirmed:{$exists:false},Provider:ProviderEnum.SYSTEM},
+      update:{confirmed:true},
+    })
+    if(!user) {
+        throw new AppEror("User already confirmed",409)
+    }
+    await this._redisService.deletkey(this._redisService.otp_key({email}))
+    SuccessResponse({ res, message: "Email Confirmed Successfully", data: user });
+
+
+}
+
+
+    signin = async (req: Request, res: Response, next: NextFunction) => {
+
+    const { email, password }:ISignInType = req.body
+
+    const user = await this._userModel.findOne({ filter:
+         { 
+            email,
+             Provider:ProviderEnum.SYSTEM,
+                confirmed:{$exists:true}
+         }
+        })
+       if(!user) {
+        throw new AppEror("User does not exist",404)
+       }
+       if(!Compare({plaintext:password, ciphertext:user.password})) {
+        throw new AppEror("Invalid Email or Password",400)
+       }
+
+    const uuid = randomUUID()
+
+      const access_Token = this._tokenService.GenToken({
+        payload:{id:user._id,email:user.email},
+        secret_key:  user.role === RoleEnum.USER ? accessTokenSecret_USER! : accessTokenSecret_ADMIN!,
+        options:{
+            expiresIn:"1y",
+                jwtid:uuid
+        }
+      })
+
+      const refresh_Token = this._tokenService.GenToken({
+        payload:{id:user._id,email:user.email},
+        secret_key:user.role === RoleEnum.USER ? REFRESH_TOKEN_SECRET_USER! : REFRESH_TOKEN_SECRET_ADMIN!,
+        options:{
+            expiresIn:"7d",
+                jwtid:uuid
+        }
+      })
+
+        SuccessResponse({ res, message: "Signin Successful", data: { access_Token, refresh_Token } });
+
+    }
+
+    getProfile = async (req: Request, res: Response, next: NextFunction) => {
+        const user = (req as any).user as HydratedDocument<IUser>
+        SuccessResponse({ res, message: "Profile Fetched Successfully", data: user });
+    }
+
+
+}
+
+export default new userService()
