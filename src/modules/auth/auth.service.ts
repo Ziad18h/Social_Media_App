@@ -17,7 +17,7 @@ import { ProviderEnum, RoleEnum } from "../../common/enum/user.enum";
 import { randomUUID } from "node:crypto";
 import TokenService from "../../common/Services/token.service";
 import RedisService from "../../common/Services/redis.service";
-import { IConfirmEmailType, ISignInType, ISignUpType } from "./auth.dto";
+import { IConfirmEmailType, IforgetPasswordOtpType, IresendConfirmEmailOtpType, IresetPasswordType, ISignInType, ISignUpType } from "./auth.dto";
 
 class userService {
 
@@ -134,6 +134,131 @@ confirmEmail = async (req:Request, res:Response, next:NextFunction) => {
         SuccessResponse({ res, message: "Signin Successful", data: { access_Token, refresh_Token } });
 
     }
+
+
+
+resendConfirmEmailOtp = async (req: Request, res: Response, next: NextFunction) => {
+    const { email }: IresendConfirmEmailOtpType = req.body;
+    const user = await this._userModel.findOne({ 
+     filter: {
+        email,
+        Provider: ProviderEnum.SYSTEM
+      }
+    });
+    if (!user) {
+        throw new AppEror("User not found", 404);
+    }
+    if (user.confirmed) {
+        throw new AppEror("Email is already confirmed", 400);
+    }
+    const cooldownKey = `cooldown:${email}`;
+    const isCooldownActive = await this._redisService.get(cooldownKey);
+    if (isCooldownActive) {
+        throw new AppEror("Please wait 1 minute before requesting a new OTP", 429);
+    }
+    const rawOtp = generateOtp().toString();
+    
+    const hashedOtp = hash({ plaintext: rawOtp });
+    const otpKey = this._redisService.otp_key({ email });
+    await this._redisService.setValue({
+        key: otpKey,
+        value: hashedOtp,
+        ttl: 300 
+    });
+    await this._redisService.setValue({
+        key: cooldownKey,
+        value: "active",
+        ttl: 60 
+    });
+    await sendEmail({
+        to: email,
+        subject: "Confirm your email - New OTP",
+        html: buildOtpEmail({
+            title: "Confirm Your Email",
+            description: "Use the verification code below to confirm your account.",
+           otp:Number(rawOtp),
+            expiresInMinutes: 10,
+        }), 
+    });
+
+    SuccessResponse({ 
+        res, 
+        message: "A new OTP has been sent to your email successfully", 
+        data: null 
+    });
+}
+
+
+  forgetPassword = async (req: Request, res: Response, next: NextFunction) => {
+    const { email }:IforgetPasswordOtpType = req.body
+    const user = await this._userModel.findOne({
+        filter: { email, confirmed: { $exists: true }, Provider: ProviderEnum.SYSTEM }
+    })
+    if (!user) {
+        throw new Error("user does not exist or already confirmed")
+    }
+
+    const otp = generateOtp();
+
+    const hashedOtp = hash({ plaintext: otp.toString() });   
+    await this._redisService.setValue({
+        key: this._redisService.otp_key({ email, subject: EmailEvent.FORGOT_PASSWORD }),
+        value: hashedOtp,
+        ttl: 600   
+    });
+    
+
+    await sendEmail({ 
+        to: email, 
+        subject: "Forgot Password Verification Code",
+        html: buildOtpEmail({
+            title: "Confirm Your Email",
+            description: "Use the verification code below to confirm your account.",
+            otp: otp,
+            expiresInMinutes: 10,
+        }), 
+    })
+    SuccessResponse({ res })
+}
+
+
+
+  resetPassword = async (req: Request, res: Response, next: NextFunction) => {
+    const { email, code, password }: IresetPasswordType = req.body
+    
+    const otpValue = await this._redisService.get(
+        this._redisService.otp_key({ email, subject: EmailEvent.FORGOT_PASSWORD })
+    )
+    
+    if (!otpValue) {
+        throw new Error("otp expire")
+    }
+    if (!Compare({ plaintext: code, ciphertext: otpValue })) {
+        throw new Error("inValid otp")
+    }
+    
+    const user = await this._userModel.findOneAndUpdate({
+        filter: { email, confirmed: true, Provider: ProviderEnum.SYSTEM },
+        update: {
+            password: hash({ plaintext: password }),
+            changeCredential: new Date()
+        }
+    })
+    if (!user) { 
+        throw new Error("user not exist or already confirmed") 
+    }
+    
+    await this._redisService.deletkey(
+        this._redisService.otp_key({ email, subject: EmailEvent.FORGOT_PASSWORD })
+    )
+    
+    SuccessResponse({ res })
+}
+    
+
+
+   
+
 
     getProfile = async (req: Request, res: Response, next: NextFunction) => {
         const user = (req as any).user as HydratedDocument<IUser>

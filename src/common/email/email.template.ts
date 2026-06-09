@@ -10,7 +10,7 @@ const buildLayout = ({ title, greeting, content }: { title:string, greeting:stri
     <div style="max-width:640px;margin:0 auto;padding:32px 16px;">
       <div style="background:#ffffff;border-radius:20px;padding:32px;border:1px solid #e5e7eb;">
         <div style="margin-bottom:24px;">
-          <p style="margin:0 0 12px;font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:#2563eb;">Saraha App</p>
+          <p style="margin:0 0 12px;font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:#2563eb;">SOCIAL MEDIA APP</p>
           <h1 style="margin:0;font-size:28px;line-height:1.2;">${title}</h1>
         </div>
         <p style="margin:0 0 16px;font-size:16px;line-height:1.7;">${greeting}</p>

@@ -59,6 +59,30 @@ export const confirmEmailSchema = {
 })
 }
 
+export const resendConfirmEmailOtpSchema = {
+  body: z.object({
+  email: z.string()
+  .email('Invalid email address')
+})
+}
+
+export const forgetPasswordSchema = {
+  body: z.object({
+  email: z.string()
+  .email('Invalid email address')
+})
+}
+export const resetPasswordSchema = {
+  body: z.object({
+  email: z.string()
+  .email('Invalid email address'),
+  code: z.string(),
+  password: z.string()
+  .min(6, 'Password must be at least 6 characters long')
+  .max(20, 'Password must be at most 20 characters long'),
+})
+}
+
 
 
 
