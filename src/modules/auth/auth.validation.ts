@@ -40,7 +40,8 @@ export const signUpSchema = {
   .max(100, 'Address must be at most 100 characters long').optional(),
   role:
   z.enum(RoleEnum, 'Role must be either user or admin')
-  .optional()
+  .optional(),
+  fcm: z.string().optional()
 })
 };
 // .refine((data)=> {

@@ -5,10 +5,11 @@ import * as postValidation from "./post.validation";
 import { authentication } from "../../common/middelware/authantication";
 import multerCloud from "../../common/middelware/multer.cloud";
 import { Store_Enum } from "../../common/enum/multer.enum";
+import { commentRouter } from "../comment/comment.controller";
 
 export const postRouter = Router()
 
-
+postRouter.use("/:postId/comments", commentRouter)
 
 postRouter.post("/create-post",
     authentication,
