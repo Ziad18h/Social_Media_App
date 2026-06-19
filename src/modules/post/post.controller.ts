@@ -1,0 +1,19 @@
+import { Router } from "express";
+import postService from "./post.service";
+import { validation } from "../../common/middelware/validation";
+import * as postValidation from "./post.validation";
+import { authentication } from "../../common/middelware/authantication";
+import multerCloud from "../../common/middelware/multer.cloud";
+import { Store_Enum } from "../../common/enum/multer.enum";
+
+export const postRouter = Router()
+
+
+
+postRouter.post("/create-post",
+    authentication,
+    multerCloud({store_type: Store_Enum.memory}).array("attachments"),
+    validation(postValidation.createPostSchema),
+     postService.createPost)
+
+  

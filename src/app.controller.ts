@@ -8,7 +8,11 @@ import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
 import { authRouter } from "./modules/auth/auth.controller";
 import RedisService from "./common/Services/redis.service";
-
+import { S3Service } from "./common/Services/s3.service";
+import { pipeline } from "stream/promises";
+import { SuccessResponse } from "./common/utilties/response.success";
+import notificationService from "./common/Services/notification.service";
+import { postRouter } from "./modules/post/post.controller";
 
 export const bootstrap = () => {
 const limiter = rateLimit({
@@ -27,6 +31,78 @@ legacyHeaders: false,
     app.use(cors(),helmet(),limiter);
     app.use(express.json());
 
+
+
+
+  app.get("/view/pre-signed/*path", async (req: Request, res: Response, next: NextFunction) => {
+
+    const { path } = req.params as { path: string[] }
+    const { download } = req.query as { download: string }
+    const Key = path.join("/") as string
+
+    const url = await new S3Service().getPreSignedUrl({ Key, download: download ? download : undefined })
+
+    SuccessResponse({ res, data: url })
+
+})
+
+
+
+app.get("/delete/folder", async (req: Request, res: Response, next: NextFunction) => {
+
+    const { folderName } = req.body as { folderName: string }
+
+    let result = await new S3Service().deleteFolder(folderName)
+
+    SuccessResponse({ res, data: result })
+
+})
+
+     app.get("/delete", async (req: Request, res: Response, next: NextFunction) => {
+
+    const { Keys } = req.body as { Keys: string[] }
+
+    let result = await new S3Service().deleteFiles(Keys)
+
+    SuccessResponse({ res, data: result })
+
+})
+
+
+app.get("/getFiles", async (req: Request, res: Response, next: NextFunction) => {
+
+    const { folderName } = req.query as { folderName: string }
+    console.log({ folderName });
+
+    let result = await new S3Service().getFiles(folderName)
+    let resultMapped = result.Contents?.map((file) => {
+        return { Key: file.Key }
+    })
+    SuccessResponse({ res, data: resultMapped })
+
+})
+   app.get("/upload/*path", async (req: Request, res: Response, next: NextFunction) => {
+
+    const { path } = req.params as { path: string[] }
+    const { download } = req.query
+    const Key = path.join("/") as string
+
+    const result = await new S3Service().getFile(Key)
+    const stream = result.Body as NodeJS.ReadableStream
+    res.setHeader("Content-Type", result.ContentType!)
+    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin")
+    if (download && download === "true") {
+        res.setHeader("Content-Disposition", `attachment; filename="${path.pop()}"`);
+    }
+    await pipeline(stream, res)
+    // successResponse({ res, data: Key })
+
+})
+
+
+
+
+
 checkConnectionDB()
 RedisService.connect()
 
@@ -34,8 +110,21 @@ RedisService.connect()
         res.json({ message: "🚀 Social Media API is running!" });
     });
 
+   app.post('/send-notification', async (req: Request, res: Response, next: NextFunction) => {
+  await notificationService.sendNotification({
+    token: req.body.token,
+    data: {
+      title: 'Hiiiiiiiii',
+      body: 'hii tany',
+    },
+  });
+
+  console.log({ token: req.body.token });
+});
+
 
    app.use("/auth",authRouter)
+   app.use("/posts",postRouter)
 
     app.use("{/*demo}", (req: Request, res: Response,next: NextFunction) => {
         throw new AppEror(`the url${req.url} is not found`, 404);

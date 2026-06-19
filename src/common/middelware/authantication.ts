@@ -3,7 +3,7 @@ import { AppEror } from "../utilties/global-error-handler";
 import redisService from "../Services/redis.service";
 import UserReposetories from "../../DB/Reposetories/user.reposetories";
 import tokenService from "../Services/token.service";
-import { accessTokenSecret, accessTokenSecret_ADMIN, accessTokenSecret_USER, PREFIX, PREFIX_ADMIN, PREFIX_USER } from "../../config/config";
+import {  accessTokenSecret_ADMIN, accessTokenSecret_USER, PREFIX_ADMIN, PREFIX_USER } from "../../config/config";
 import { JwtPayload } from "jsonwebtoken";
 const  userModel= new UserReposetories()
 

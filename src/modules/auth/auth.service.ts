@@ -5,7 +5,7 @@ import BaseReposetories from "../../DB/Reposetories/user.reposetories";
 import UserReposetories from "../../DB/Reposetories/user.reposetories";
 import { encrypt } from "../../common/utilties/security/encrypt.security";
 import { Compare, hash } from "../../common/utilties/security/hash";
-import { accessTokenSecret_ADMIN, accessTokenSecret_USER, PREFIX_USER, REFRESH_TOKEN_SECRET_ADMIN, REFRESH_TOKEN_SECRET_USER, salt_rounds } from "../../config/config";
+import { accessTokenSecret_ADMIN, accessTokenSecret_USER, GOOGLE_CLIENT_ID, PREFIX_USER, REFRESH_TOKEN_SECRET_ADMIN, REFRESH_TOKEN_SECRET_USER, salt_rounds } from "../../config/config";
 import { AppEror } from "../../common/utilties/global-error-handler";
 import { generateOtp, sendEmail } from "../../common/email/email.service";
 import { buildOtpEmail } from "../../common/email/email.template";
@@ -18,12 +18,21 @@ import { randomUUID } from "node:crypto";
 import TokenService from "../../common/Services/token.service";
 import RedisService from "../../common/Services/redis.service";
 import { IConfirmEmailType, IforgetPasswordOtpType, IresendConfirmEmailOtpType, IresetPasswordType, ISignInType, ISignUpType } from "./auth.dto";
+import { OAuth2Client, TokenPayload } from "google-auth-library";
+import tokenService from "../../common/Services/token.service";
+import { S3Service } from "../../common/Services/s3.service";
+import notificationService from "../../common/Services/notification.service";
+
+
 
 class userService {
 
     private readonly _userModel = new UserReposetories();
     private readonly _tokenService =  TokenService;
     private readonly _redisService =  RedisService;
+    private readonly _notificationService =  notificationService;
+    private readonly _s3Service = new S3Service();
+
 
     constructor() {
     }
@@ -95,7 +104,7 @@ confirmEmail = async (req:Request, res:Response, next:NextFunction) => {
 
     signin = async (req: Request, res: Response, next: NextFunction) => {
 
-    const { email, password }:ISignInType = req.body
+    const { email, password ,fcm}:ISignInType = req.body
 
     const user = await this._userModel.findOne({ filter:
          { 
@@ -130,12 +139,21 @@ confirmEmail = async (req:Request, res:Response, next:NextFunction) => {
                 jwtid:uuid
         }
       })
+      if (fcm) {
+  await this._redisService.addFCM({ userId: user._id, FCMToken: fcm })
+  const tokens = await this._redisService.getFCMs(user._id)
+
+  await this._notificationService.sendNotifications({
+    tokens, data: {
+      title: `hi ${user.firstName}`,
+      body: `new login at ${new Date()}`
+    }
+  })
+}
 
         SuccessResponse({ res, message: "Signin Successful", data: { access_Token, refresh_Token } });
 
     }
-
-
 
 resendConfirmEmailOtp = async (req: Request, res: Response, next: NextFunction) => {
     const { email }: IresendConfirmEmailOtpType = req.body;
@@ -222,7 +240,6 @@ resendConfirmEmailOtp = async (req: Request, res: Response, next: NextFunction) 
 }
 
 
-
   resetPassword = async (req: Request, res: Response, next: NextFunction) => {
     const { email, code, password }: IresetPasswordType = req.body
     
@@ -255,15 +272,98 @@ resendConfirmEmailOtp = async (req: Request, res: Response, next: NextFunction) 
     SuccessResponse({ res })
 }
     
+signUpWthGmail = async (req: Request, res: Response, next: NextFunction) => {
+    const { idToken } = req.body; 
+    const client = new OAuth2Client();
 
+    const ticket = await client.verifyIdToken({
+        idToken,
+        audience: GOOGLE_CLIENT_ID!,
+    });
 
+    const payload = ticket.getPayload();
+    console.log(payload, "payload");
+
+    const { email, email_verified, name, picture } = payload as TokenPayload
+
+    let user = await this._userModel.findOne({ filter: { email: email! } })
+
+    if (!user) {
+        user = await this._userModel.create({
+            email: email!,
+            confirmed: email_verified!,
+            userName: name!,
+            Provider: ProviderEnum.GOOGLE
+        })
+    }
+
+    // login
+    const access_token = tokenService.GenToken({
+        payload: {
+            id: user._id, email: user.email
+        },
+        secret_key: user.role == RoleEnum.USER ? accessTokenSecret_USER! : accessTokenSecret_ADMIN!,
+        options: {
+            expiresIn: "1day",
+        }
+    })
+
+    SuccessResponse({ res, status: 201, message: "success", data: { access_token } })
+}
    
-
 
     getProfile = async (req: Request, res: Response, next: NextFunction) => {
         const user = (req as any).user as HydratedDocument<IUser>
         SuccessResponse({ res, message: "Profile Fetched Successfully", data: user });
     }
+
+    
+    uploadFile = async (req: Request, res: Response, next: NextFunction) => {
+        const Key = await this._s3Service.uploadFile({
+            file: req.file!,
+            path:"users"
+        })
+     
+        SuccessResponse({ res,data:Key});
+    }
+    uploadLargeFile = async (req: Request, res: Response, next: NextFunction) => {
+        const Key = await this._s3Service.uploadLargeFile({
+            file: req.file!,
+            path:"users/Large"
+        })
+     
+
+        SuccessResponse({ res,data:Key});
+    }
+    uploadFiles = async (req: Request, res: Response, next: NextFunction) => {
+        const urls = await this._s3Service.uploadFiles({
+            files: req.files as Express.Multer.File[],
+            path:"users/Multiple"
+        })
+     
+
+        SuccessResponse({ res,data:urls});
+    }
+
+      uploadWithSignedUrl = async (req: Request, res: Response, next: NextFunction) => {
+  
+  const { ContentType, fileName } = req.body
+
+  const { url, Key } = await this._s3Service.createPreSignedUrl({
+    fileName,
+    ContentType,
+    path: `users/${req.user?._id}`,
+  })
+
+  await this._userModel.findOneAndUpdate({
+    filter: { _id: req.user?._id },
+    update: { profilePicture: Key }
+  })
+  SuccessResponse({ res, data: { Key, url } })
+}
+         
+
+
 
 
 }

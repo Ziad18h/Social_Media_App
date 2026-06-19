@@ -11,6 +11,8 @@ export const SignInSchema = {
   z.string()
   .min(6, 'Password must be at least 6 characters long')
   .max(20, 'Password must be at most 20 characters long'),
+  fcm:
+  z.string()
 })
 };
 export const signUpSchema = {

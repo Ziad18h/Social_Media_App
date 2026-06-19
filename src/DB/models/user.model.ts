@@ -22,14 +22,22 @@ import {GenderEnum, ProviderEnum, RoleEnum} from '../../common/enum/user.enum';
 const userSchema = new Schema<IUser>(
   {
     email: { type: String, required: true, unique: true },
-    password: { type: String, required: true }, 
+    password: { type: String, required: function (): boolean {
+      return this.Provider === ProviderEnum.SYSTEM? true : false;
+    }
+      
+     }, 
     firstName: { type: String, required: true },
     lastName: { type: String, required: true },
-    phone: { type: String, required: true },
-    age: { type: Number, required: true },
+    phone: { type: String, required: function (): boolean {
+      return this.Provider === ProviderEnum.SYSTEM? true : false;
+    } },
+    age: { type: Number, required: function (): boolean {
+      return this.Provider === ProviderEnum.SYSTEM? true : false;
+    } },
     gender: { type: String, enum: GenderEnum, default: GenderEnum.MALE },
     role: { type: String, enum: RoleEnum, default: RoleEnum.USER },
-      address: { type: String, required: true },
+      address: { type: String},
       confirmed: Boolean,
       profilePicture: String,
       Provider: { type: String, enum: ProviderEnum, default: ProviderEnum.SYSTEM },
