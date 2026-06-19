@@ -15,6 +15,7 @@ import {GenderEnum, ProviderEnum, RoleEnum} from '../../common/enum/user.enum';
   Provider?:string;
   confirmed?:boolean;
   profilePicture?: string;
+  friends?: Types.ObjectId[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -40,6 +41,7 @@ const userSchema = new Schema<IUser>(
       address: { type: String},
       confirmed: Boolean,
       profilePicture: String,
+      friends: [{ type: Schema.Types.ObjectId, ref: 'User' }],
       Provider: { type: String, enum: ProviderEnum, default: ProviderEnum.SYSTEM },
 
   },

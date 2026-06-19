@@ -7,6 +7,7 @@ interface IUser extends Document {
   firstName: string;
   lastName: string;
   profilePicture?: string;
+  friends?: any[];
   createdAt: Date;
   updatedAt: Date;
 }

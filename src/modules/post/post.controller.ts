@@ -16,4 +16,22 @@ postRouter.post("/create-post",
     validation(postValidation.createPostSchema),
      postService.createPost)
 
+postRouter.put("/update/:postId",
+    authentication,
+    multerCloud({store_type: Store_Enum.memory}).array("attachments"),
+    validation(postValidation.updatePostSchema),
+     postService.updatePost)
+
+postRouter.get("/get-posts",
+    authentication,
+    postService.getPosts) 
+postRouter.get("/get-paginated-posts",
+    authentication,
+    postService.getPaginatedPosts)
+
+postRouter.patch("/:postId",
+    authentication,
+        validation(postValidation.likePostSchema),
+    postService.likePost)
+
   

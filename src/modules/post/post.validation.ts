@@ -31,5 +31,35 @@ export const createPostSchema = {
   })
 };
 
+export const likePostSchema = {
+  params: z.strictObject({
+    postId: generalRules.id
+  }),
+  query: z.object({
+    flag: z.string().optional()
+  }).optional()
+};
 
 
+export const updatePostSchema = {
+    body: z.strictObject({
+        content: z.string().optional(),
+        attachments: z.array(generalRules.file).optional(),
+        removeFiles: z.array(z.string()).optional(),
+        allowComment: z.enum(Allow_Comment_Enum).default(Allow_Comment_Enum.allow),
+        availability: z.enum(Availability_Enum).default(Availability_Enum.public),
+        tags: z.array(generalRules.id).optional(),
+        removeTags: z.array(generalRules.id).optional(),
+    }).superRefine((args, ctx) => {
+        if (args.tags?.length) {
+            const uniqueTags = new Set(args.tags)
+            if (args.tags.length !== uniqueTags.size) {
+                ctx.addIssue({
+                    code: "custom",
+                    path: ["tags"],
+                    message: "Duplicate tags"
+                })
+            }
+        }
+    })
+}
