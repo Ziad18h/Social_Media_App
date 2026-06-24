@@ -2,6 +2,13 @@ import z from 'zod';
 import { GenderEnum, RoleEnum } from '../../common/enum/user.enum';
 
 
+
+export const getUser = {
+  body: z.strictObject({
+    token: z.string()
+  })
+}
+
 export const SignInSchema = {
   body: z.object({
   email: 
@@ -11,8 +18,8 @@ export const SignInSchema = {
   z.string()
   .min(6, 'Password must be at least 6 characters long')
   .max(20, 'Password must be at most 20 characters long'),
-  fcm:
-  z.string()
+  // fcm:
+  // z.string()
 })
 };
 export const signUpSchema = {
@@ -41,7 +48,7 @@ export const signUpSchema = {
   role:
   z.enum(RoleEnum, 'Role must be either user or admin')
   .optional(),
-  fcm: z.string().optional()
+  fcm: z.string()
 })
 };
 // .refine((data)=> {

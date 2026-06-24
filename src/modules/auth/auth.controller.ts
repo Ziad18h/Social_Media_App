@@ -5,8 +5,11 @@ import * as userValidation from "./auth.validation";
 import { authentication } from "../../common/middelware/authantication";
 import multerCloud from "../../common/middelware/multer.cloud";
 import { Store_Enum } from "../../common/enum/multer.enum";
-
+import chatRouter from "../chat/chat.controller"
 export const authRouter = Router()
+
+authRouter.use("/:userId/chat",chatRouter)
+
 
 authRouter.post("/signUp",validation(userValidation.signUpSchema), userService.signup)
 authRouter.post("/signup/gmail", userService.signUpWthGmail)

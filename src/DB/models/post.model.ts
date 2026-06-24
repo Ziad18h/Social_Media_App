@@ -43,4 +43,10 @@ const PostSchema = new mongoose.Schema<IPost>({
   strictQuery: true
 });
 
+PostSchema.virtual("comments", {
+  ref: "Comment",
+  localField: "_id",
+  foreignField: "postId"
+});
+
 export const PostModel = mongoose.model<IPost>('Post', PostSchema);

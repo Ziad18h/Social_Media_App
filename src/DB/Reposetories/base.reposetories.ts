@@ -17,18 +17,22 @@ import { HydratedDocument, Model, PopulateOptions, ProjectionType, QueryFilter, 
    }
 
 
-   async findOne({
+     async findOne({
         filter,
-        projection,
+        options
     }: {
         filter: QueryFilter<TDocument>,
-         projection?: ProjectionType<TDocument>
-        }): Promise<HydratedDocument<TDocument> | null> {
-       return this.model.findOne(filter, projection);
-        }
+        options?: QueryOptions<TDocument>
+    }): Promise<HydratedDocument<TDocument> | null> {
+        return await this.model.findOne(filter)
+            .populate(options?.populate as PopulateOptions | PopulateOptions[])
+            .select(options?.select as ProjectionType<TDocument>)
+            .sort(options?.sort)
+            .exec()
+    }
     
 
-    async find({
+   async find({
         filter,
         projection,
         options

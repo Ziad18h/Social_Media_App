@@ -1,7 +1,7 @@
 import {Response,Request,NextFunction}  from 'express';
 import {ZodType} from 'zod';
 import { AppEror } from '../utilties/global-error-handler';
-
+import { GraphQLError } from "graphql";
 
 
 type reqType = keyof Request
@@ -27,8 +27,42 @@ export const validation = (schema:shcemaType) => {
        }
     }
     if(validationError.length > 0){
-      throw new AppEror(JSON.parse(validationError as unknown as string),400)
+      const parsedErrors = validationError.map(err => {
+        try {
+          return JSON.parse(err);
+        } catch (e) {
+          return err;
         }
-        next()
+      }).flat();
+      throw new AppEror(parsedErrors, 400)
+    }
+    next()
         }
+}
+
+
+export const Validation_GQL = async (schema: ZodType, data: any) => {
+    const errorValidation = []
+
+    const result = await schema.safeParseAsync(data)
+
+    if (!result?.success) {
+        const errors = result.error.issues.map((err: any) => {
+            return {
+                path: err.path[0],
+                message: err.message
+            }
+        })
+        errorValidation.push(...errors)
+    }
+
+    if (errorValidation.length) {
+        throw new GraphQLError("Validation failed", {
+            extensions: {
+                code: "BAD_REQUEST",
+                status: 400,
+                errors: errorValidation
+            }
+        })
+    }
 }

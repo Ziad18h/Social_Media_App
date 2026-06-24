@@ -13,7 +13,15 @@ import { pipeline } from "stream/promises";
 import { SuccessResponse } from "./common/utilties/response.success";
 import notificationService from "./common/Services/notification.service";
 import { postRouter } from "./modules/post/post.controller";
+import { graphqlHTTP } from "express-graphql";
+import { gql_schema } from "./modules/graphql/graphql.schema";
+import { Server } from "socket.io";
+import { decodeToken_and_fetchUser } from "./common/middelware/authantication";
+import redisService from "./common/Services/redis.service";
+import SocketGateway from "./modules/realtime/socket.getway"
 
+import {friendsRouter} from "./modules/friends/friends.controller"
+import chatRouter from "./modules/chat/chat.controller";
 export const bootstrap = () => {
 const limiter = rateLimit({
 windowMs: 15 * 60 * 1000, 
@@ -32,9 +40,7 @@ legacyHeaders: false,
     app.use(express.json());
 
 
-
-
-  app.get("/view/pre-signed/*path", async (req: Request, res: Response, next: NextFunction) => {
+app.get("/view/pre-signed/*path", async (req: Request, res: Response, next: NextFunction) => {
 
     const { path } = req.params as { path: string[] }
     const { download } = req.query as { download: string }
@@ -45,8 +51,6 @@ legacyHeaders: false,
     SuccessResponse({ res, data: url })
 
 })
-
-
 
 app.get("/delete/folder", async (req: Request, res: Response, next: NextFunction) => {
 
@@ -110,21 +114,12 @@ RedisService.connect()
         res.json({ message: "🚀 Social Media API is running!" });
     });
 
-   app.post('/send-notification', async (req: Request, res: Response, next: NextFunction) => {
-  await notificationService.sendNotification({
-    token: req.body.token,
-    data: {
-      title: 'Hiiiiiiiii',
-      body: 'hii tany',
-    },
-  });
-
-  console.log({ token: req.body.token });
-});
-
 
    app.use("/auth",authRouter)
    app.use("/posts",postRouter)
+   app.use("/friends", friendsRouter)
+   app.use("/chat",chatRouter)
+   app.use("/graphql", graphqlHTTP({ schema: gql_schema, graphiql: true }))
 
     app.use("{/*demo}", (req: Request, res: Response,next: NextFunction) => {
         throw new AppEror(`the url${req.url} is not found`, 404);
@@ -132,8 +127,12 @@ RedisService.connect()
 
      app.use(globalErrorHandler);
 
-    app.listen(PORT, () => {
+ const HttpServer = app.listen(PORT, () => {
         console.log(`✅ Server is running on http://localhost:${PORT}`);
     });
+
+  SocketGateway.initIo(HttpServer)
 }
+
+
 

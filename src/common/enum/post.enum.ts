@@ -8,3 +8,7 @@ export enum Availability_Enum {
   only_me = "only_me",
   friends = "friends"
 }
+export enum On_Model_Enum {
+  post = "post",
+  comment="comment"
+}

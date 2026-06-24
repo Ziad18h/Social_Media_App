@@ -18,10 +18,12 @@ import PostReposetories from "../../DB/Reposetories/post.reposetories";
 import "../../common/types/Request";
 import { Availability_Enum } from "../../common/enum/post.enum";
 import { AvailabilityPost } from "../../common/utilties/availabiltyPost";
+import CommentReposetories from "../../DB/Reposetories/comment.reposetories";
 
 class postService {
 
     private readonly _postRepo = new PostReposetories();
+        private readonly _commentRepo = new CommentReposetories();
         private readonly _userRepo = new UserReposetories();
     private readonly _tokenService =  TokenService;
     private readonly _redisService =  RedisService;
@@ -83,16 +85,38 @@ class postService {
   getPosts = async (req: Request, res: Response, next: NextFunction) => {
     
 
-    const posts = await this._postRepo.find({
-        filter: {
-            $or: [
-                { availability: Availability_Enum.public },
-                { availability: Availability_Enum.only_me, createdBy: req.user?._id! },
-                { availability: Availability_Enum.friends, createdBy: { $in: [...(req.user?.friends || []), req.user?._id] } },
-                { tags: { $in: [req.user?._id] } }
-            ]
-        }
-    })
+    // const posts = await this._postRepo.find({
+    //     filter: {
+    //         $or: [
+    //             { availability: Availability_Enum.public },
+    //             { availability: Availability_Enum.only_me, createdBy: req.user?._id! },
+    //             { availability: Availability_Enum.friends, createdBy: { $in: [...(req.user?.friends || []), req.user?._id] } },
+    //             { tags: { $in: [req.user?._id] } }
+    //         ]
+    //     }
+    // })
+ const posts = await this._postRepo.find({
+  filter: {
+    $or: [
+      ...AvailabilityPost(req).$or,
+    ]
+  },
+  options: {
+    populate: [
+      {
+        path: "comments",
+        match: {
+          commentId: { $exists: false }
+        },
+        populate: [
+          {
+            path: "replies"
+          }
+        ]
+      }
+    ]
+  }
+})
 
     SuccessResponse({ res, data: posts })
 

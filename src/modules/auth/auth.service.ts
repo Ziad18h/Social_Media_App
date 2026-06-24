@@ -1,6 +1,6 @@
 import { NextFunction, Request, Response } from "express";
 import UserModel, { IUser } from "../../DB/models/user.model";
-import { HydratedDocument, Model } from "mongoose";
+import { HydratedDocument, Model, Types } from "mongoose";
 import BaseReposetories from "../../DB/Reposetories/user.reposetories";
 import UserReposetories from "../../DB/Reposetories/user.reposetories";
 import { encrypt } from "../../common/utilties/security/encrypt.security";
@@ -22,6 +22,7 @@ import { OAuth2Client, TokenPayload } from "google-auth-library";
 import tokenService from "../../common/Services/token.service";
 import { S3Service } from "../../common/Services/s3.service";
 import notificationService from "../../common/Services/notification.service";
+import ChatReposetories from "../../DB/Reposetories/chat.reposetories";
 
 
 
@@ -32,6 +33,7 @@ class userService {
     private readonly _redisService =  RedisService;
     private readonly _notificationService =  notificationService;
     private readonly _s3Service = new S3Service();
+    private readonly _chatRepo = new ChatReposetories();
 
 
     constructor() {
@@ -104,7 +106,7 @@ confirmEmail = async (req:Request, res:Response, next:NextFunction) => {
 
     signin = async (req: Request, res: Response, next: NextFunction) => {
 
-    const { email, password ,fcm}:ISignInType = req.body
+    const { email, password}:ISignInType = req.body
 
     const user = await this._userModel.findOne({ filter:
          { 
@@ -139,19 +141,19 @@ confirmEmail = async (req:Request, res:Response, next:NextFunction) => {
                 jwtid:uuid
         }
       })
-      if (fcm) {
-  await this._redisService.addFCM({ userId: user._id, FCMToken: fcm })
-  const tokens = await this._redisService.getFCMs(user._id)
+//       if (fcm) {
+//   await this._redisService.addFCM({ userId: user._id, FCMToken: fcm })
+//   const tokens = await this._redisService.getFCMs(user._id)
 
-  await this._notificationService.sendNotifications({
-    tokens, data: {
-      title: `hi ${user.firstName}`,
-      body: `new login at ${new Date()}`
-    }
-  })
-}
+//   await this._notificationService.sendNotifications({
+//     tokens, data: {
+//       title: `hi ${user.firstName}`,
+//       body: `new login at ${new Date()}`
+//     }
+//   })
+// }
 
-        SuccessResponse({ res, message: "Signin Successful", data: { access_Token, refresh_Token } });
+        SuccessResponse({ res, message: "Done", data: { access_Token, refresh_Token } });
 
     }
 
@@ -312,11 +314,24 @@ signUpWthGmail = async (req: Request, res: Response, next: NextFunction) => {
 }
    
 
-    getProfile = async (req: Request, res: Response, next: NextFunction) => {
-        const user = (req as any).user as HydratedDocument<IUser>
-        SuccessResponse({ res, message: "Profile Fetched Successfully", data: user });
-    }
-
+ getProfile = async (req: Request, res: Response, next: NextFunction) => {
+    const user = await this._userModel.findOne({
+        filter: { _id: req.user?._id as Types.ObjectId },
+        options: {
+            populate: [{
+                path: "friends"
+            }]
+        }
+    })
+    const groups = await this._chatRepo.find({
+        filter: {
+            participants: { $in: [req?.user?._id] },
+            group: {$exists: true}
+        }
+    })
+    console.log("groups =>", groups, "userId =>", req?.user?._id)
+    SuccessResponse({ res, message: "Done", data: { user, groups } })
+}
     
     uploadFile = async (req: Request, res: Response, next: NextFunction) => {
         const Key = await this._s3Service.uploadFile({
@@ -364,6 +379,15 @@ signUpWthGmail = async (req: Request, res: Response, next: NextFunction) => {
          
 
 
+    // ======================== graphql ========================
+
+       getUsers = async (currentUserId?: Types.ObjectId) => {
+        const filter = currentUserId ? { _id: { $ne: currentUserId } } : {};
+        return await UserModel.find(filter)
+    }
+    getUser = async (userId: Types.ObjectId) => {
+        return await UserModel.findById(userId)
+    }
 
 
 }

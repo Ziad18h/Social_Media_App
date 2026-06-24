@@ -9,7 +9,7 @@ import { commentRouter } from "../comment/comment.controller";
 
 export const postRouter = Router()
 
-postRouter.use("/:postId/comments", commentRouter)
+postRouter.use("/:postId/comments{/:commentId/replies}", commentRouter)
 
 postRouter.post("/create-post",
     authentication,
@@ -26,6 +26,7 @@ postRouter.put("/update/:postId",
 postRouter.get("/get-posts",
     authentication,
     postService.getPosts) 
+
 postRouter.get("/get-paginated-posts",
     authentication,
     postService.getPaginatedPosts)

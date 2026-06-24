@@ -15,6 +15,6 @@
     "isolatedModules": true,
     "skipLibCheck": true
   },
-  "include": ["src/**/*"],
+  "include": ["src/**/*", "Front End/index.js"],
   "exclude": ["node_modules", "dist"]
 }

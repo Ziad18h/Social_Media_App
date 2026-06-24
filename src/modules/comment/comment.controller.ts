@@ -15,5 +15,11 @@ commentRouter.post("/",
     multerCloud({store_type: Store_Enum.memory}).array("attachments"),
     validation(commentValidation.createCommentSchema),
      commentService.createComment)
+     
+// commentRouter.post("/:commentId/replies",
+//     authentication,
+//     multerCloud({store_type: Store_Enum.memory}).array("attachments"),
+//     validation(commentValidation.createReplySchema),
+//      commentService.createReply)
 
   
